@@ -14,8 +14,10 @@ class ApiClient {
     _dio = Dio(
       BaseOptions(
         baseUrl: baseUrl ?? ApiConstants.baseUrl,
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 15),
+        // Generous timeouts: slow mobile data (3G/H+) plus a serverless cold start
+        // can easily exceed 15 seconds.
+        connectTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(seconds: 30),
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
@@ -32,12 +34,41 @@ class ApiClient {
     );
   }
 
+  /// GET requests are safe to repeat, so transient network failures
+  /// (dropped mobile data, DNS hiccups, timeouts) are retried with backoff
+  /// before surfacing an error to the user.
+  static const List<Duration> _retryDelays = [
+    Duration(seconds: 1),
+    Duration(seconds: 3),
+  ];
+
   Future<dynamic> get(String path, {Map<String, dynamic>? queryParameters}) async {
-    try {
-      final response = await _dio.get(path, queryParameters: queryParameters);
-      return _handleResponse(response);
-    } on DioException catch (e) {
-      throw _handleDioError(e);
+    for (var attempt = 0; ; attempt++) {
+      try {
+        final response = await _dio.get(path, queryParameters: queryParameters);
+        return _handleResponse(response);
+      } on DioException catch (e) {
+        if (attempt < _retryDelays.length && _isTransient(e)) {
+          await Future.delayed(_retryDelays[attempt]);
+          continue;
+        }
+        throw _handleDioError(e);
+      }
+    }
+  }
+
+  bool _isTransient(DioException e) {
+    switch (e.type) {
+      case DioExceptionType.connectionError:
+      case DioExceptionType.connectionTimeout:
+      case DioExceptionType.receiveTimeout:
+      case DioExceptionType.sendTimeout:
+        return true;
+      case DioExceptionType.unknown:
+        return e.response == null;
+      default:
+        final code = e.response?.statusCode;
+        return code == 502 || code == 503 || code == 504;
     }
   }
 
@@ -82,10 +113,12 @@ class ApiClient {
   ApiException _handleDioError(DioException error) {
     String message = 'Network connection failed';
     if (error.type == DioExceptionType.connectionTimeout ||
-        error.type == DioExceptionType.receiveTimeout) {
-      message = 'Connection timed out. Please check your network.';
-    } else if (error.type == DioExceptionType.connectionError) {
-      message = 'Could not connect to the server at ${ApiConstants.baseUrl}. Ensure backend is running.';
+        error.type == DioExceptionType.receiveTimeout ||
+        error.type == DioExceptionType.sendTimeout) {
+      message = 'The connection timed out. Please check your internet connection and try again.';
+    } else if (error.type == DioExceptionType.connectionError ||
+        (error.type == DioExceptionType.unknown && error.response == null)) {
+      message = 'No internet connection. Please check your mobile data or Wi-Fi and try again.';
     } else if (error.response != null) {
       final respData = error.response?.data;
       if (respData is Map && respData['error'] != null) {

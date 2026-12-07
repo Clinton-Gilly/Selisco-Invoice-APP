@@ -10,5 +10,8 @@ class ApiException implements Exception {
   });
 
   @override
-  String toString() => 'ApiException: $message (status: $statusCode)';
+  String toString() => message;
+
+  /// True when the request never reached the server (no internet, DNS, timeout).
+  bool get isNetworkError => statusCode == null;
 }

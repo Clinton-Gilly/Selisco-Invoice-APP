@@ -134,7 +134,34 @@ class _CatalogPickerSheetState extends ConsumerState<CatalogPickerSheet> {
                     );
                   },
                   loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-                  error: (err, _) => Center(child: Text('Error loading catalog: $err')),
+                  error: (err, _) => Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.wifi_off_rounded, size: 48, color: AppColors.primary),
+                          const SizedBox(height: 12),
+                          const Text(
+                            "Couldn't load the catalog",
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            err.toString(),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 13, color: Colors.black54),
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            onPressed: () => ref.invalidate(productsListProvider),
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Try again'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
