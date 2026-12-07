@@ -68,6 +68,41 @@ By default, if no build flag is passed, it uses the production cloud host config
 
 ---
 
+### Release Signing (required for every release build):
+Release APKs are signed with one permanent key so that new versions install over
+old ones, including through the in-app updater. The key is **never committed**:
+`key.properties`, `*.jks` and `*.keystore` are git-ignored.
+
+1. Copy the two signing files into `mobile/android/`:
+   ```
+   mobile/android/key.properties
+   mobile/android/selisco-release.jks
+   ```
+   `key.properties` looks like this (with the real passwords):
+   ```properties
+   storePassword=...
+   keyPassword=...
+   keyAlias=selisco
+   storeFile=selisco-release.jks
+   ```
+2. Build the universal APK (keep using the universal build: per-ABI builds get
+   different version codes and would block future updates):
+   ```bash
+   cd mobile
+   flutter build apk --release
+   ```
+3. If either file is missing, the release build stops with
+   `Missing android/key.properties` instead of producing an uninstallable APK.
+
+Signing certificate SHA-256 fingerprint:
+`55:8B:60:02:4F:8E:37:8E:A3:10:86:29:9B:F1:EB:57:8F:B2:44:E8:9C:44:92:57:F9:78:49:E2:31:63:D7:8F`
+
+> **Back up both files somewhere safe and private** (password manager, private
+> cloud drive). If the key is lost, no future version can be installed over the
+> existing app: every user would have to uninstall and reinstall.
+
+---
+
 ## 4. Key Endpoints Summary
 
 | Endpoint | Purpose |
